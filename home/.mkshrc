@@ -1,0 +1,25 @@
+_ps1() {
+  typeset _rc=$?
+  typeset _d=${PWD/#$HOME/\~}
+
+  typeset _e=""
+  (( _rc != 0 )) && _e=$'\001\e[38;5;167m\002 ✖\001\e[0m\002'
+
+  print -n $'\001\e[38;5;72m\002 pan\001\e[0m\002'
+  print -n $'\001\e[38;5;245m\002 · \001\e[0m\002'
+  print -n $'\001\e[38;5;108m\002'"${_d}"$'\001\e[0m\002'
+  print -n "${_e}"
+  print ""
+  print -n $'\001\e[38;5;108m\002 ❯ \001\e[0m\002'
+}
+PS1='$(_ps1)'
+export PS1
+
+alias ls='ls --color=auto'
+alias grep='grep --color=auto'
+alias firefox="apulse firefox"
+alias gentoo-login='$HOME/gentoo/startprefix'
+
+dash() {
+    ENV="$HOME/.dashrc" PS1= /bin/dash "$@"
+}

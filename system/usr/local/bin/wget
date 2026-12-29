@@ -1,0 +1,37 @@
+#!/bin/sh
+
+url=""
+output=""
+continue_flag=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -O)
+            output="$2"
+            shift 2
+            ;;
+        -c)
+            continue_flag="-C -"
+            shift
+            ;;
+        -N)
+            shift
+            ;;
+        --no-check-certificate)
+            shift
+            ;;
+        -*)
+            shift
+            ;;
+        *)
+            url="$1"
+            shift
+            ;;
+    esac
+done
+
+if [ -z "$output" ] && [ -n "$url" ]; then
+    output="${url##*/}"
+fi
+
+curl -L -k $continue_flag -o "$output" "$url"

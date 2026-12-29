@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+export WINEPREFIX="${WINEPREFIX:-$HOME/.wine}"
+export DRI_PRIME='1!'
+export DXVK_FILTER_DEVICE_NAME='AMD'
+export WINEDLLOVERRIDES='d3d9=n,b'
+export DXVK_LOG_LEVEL=info
+
+GAME=$(find "$WINEPREFIX/drive_c" -type f \
+    \( -iname 'RA3.exe' -o -iname 'RA3EP1.exe' \) \
+    -print -quit 2>/dev/null || true)
+
+if [ -z "$GAME" ]; then
+    echo "RA3.exe not found: $WINEPREFIX" >&2
+    exit 1
+fi
+
+cd "$(dirname "$GAME")"
+exec wine "$GAME" "$@"

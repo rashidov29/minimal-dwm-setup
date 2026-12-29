@@ -1,0 +1,6 @@
+[input]
+method = pipewire
+source = alsa:pcm:0:front:0:playback
+
+[output]
+method = ncurses

@@ -1,0 +1,30 @@
+--- a/config.mk
++++ b/config.mk
+@@ -7,8 +7,8 @@
+ PREFIX = /usr/local
+ MANPREFIX = $(PREFIX)/share/man
+ 
+-X11INC = /usr/X11R6/include
+-X11LIB = /usr/X11R6/lib
++X11INC = /usr/include
++X11LIB = /usr/lib
+ 
+ PKG_CONFIG = pkg-config
+ 
+@@ -33,4 +33,4 @@
+ #MANPREFIX = ${PREFIX}/man
+ 
+ # compiler and linker
+-# CC = c99
++CC = cc
+--- a/x.c
++++ b/x.c
+@@ -484,7 +484,7 @@
+ 			return;
+ 		}
+ 		if (!tisaltscreen()) {
+-			a.i = 1;
++			a.i = 35;
+ 			if (btn == Button4) {
+ 				kscrollup(&a);
+ 			} else {

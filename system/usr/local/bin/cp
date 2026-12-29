@@ -1,0 +1,13 @@
+#!/bin/sh
+args=""
+for arg do
+    case "$arg" in
+        --preserve=*)
+            args="$args -p"
+            ;;
+        *)
+            args="$args $arg"
+            ;;
+    esac
+done
+eval exec /bin/cp $args

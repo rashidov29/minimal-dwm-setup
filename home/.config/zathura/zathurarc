@@ -1,0 +1,43 @@
+set default-bg "#0e1613"
+set default-fg "#dce5de"
+
+set statusbar-bg "#0e1613"
+set statusbar-fg "#dce5de"
+
+set inputbar-bg "#0e1613"
+set inputbar-fg "#dce5de"
+
+set notification-bg "#9fc08c"
+set notification-fg "#0e1613"
+
+set notification-error-bg "#d9603f"
+set notification-error-fg "#0e1613"
+
+set notification-warning-bg "#d7b45a"
+set notification-warning-fg "#0e1613"
+
+set highlight-color "#5fc9b0"
+set highlight-active-color "#9fc08c"
+set highlight-fg "#0e1613"
+
+set completion-bg "#17231d"
+set completion-fg "#dce5de"
+set completion-highlight-bg "#9fc08c"
+set completion-highlight-fg "#0e1613"
+
+set index-bg "#0e1613"
+set index-fg "#dce5de"
+set index-active-bg "#9fc08c"
+set index-active-fg "#0e1613"
+
+set render-loading-bg "#0e1613"
+set render-loading-fg "#dce5de"
+
+set selection-notification false
+
+set recolor false
+set recolor-lightcolor "#0e1613"
+set recolor-darkcolor "#dce5de"
+set recolor-keephue true
+
+map r recolor

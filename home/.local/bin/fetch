@@ -1,0 +1,443 @@
+#!/bin/dash
+# tuxfetch - Minimal, ultra-fast retro fetch for Linux From Scratch (LFS)
+# Written strictly in dash shell for maximum execution speed and zero bloat.
+
+VERSION="1.0.0"
+
+# CLI Options
+show_art=1
+show_info=1
+use_color=1
+
+for arg in "$@"; do
+    case "$arg" in
+        -h|--help)
+            cat << 'EOF'
+tuxfetch - Minimal, ultra-fast retro fetch for LFS
+
+Usage: tuxfetch [OPTIONS]
+
+Options:
+  -n, --no-color    Disable ANSI color output
+  -a, --art-only    Display only the Tux ASCII art
+  -i, --info-only   Display only the system information
+  -v, --version     Display tuxfetch version
+  -h, --help        Show this help message
+EOF
+            exit 0
+            ;;
+        -v|--version)
+            echo "tuxfetch v$VERSION"
+            exit 0
+            ;;
+        -n|--no-color)
+            use_color=0
+            ;;
+        -a|--art-only)
+            show_info=0
+            ;;
+        -i|--info-only)
+            show_art=0
+            ;;
+        *)
+            ;;
+    esac
+done
+
+# ANSI Color Codes
+if [ "$use_color" -eq 1 ] && [ -t 1 ]; then
+    G='\033[90m'      # Tux body gray
+    W='\033[37m'      # Tux belly / eyes (white/cream)
+    Y='\033[33m'      # Tux beak / feet / accent (yellow)
+    B='\033[1m'       # Bold
+    R='\033[0m'       # Reset
+    # 8-color retro palette dots
+    palette="\033[30m● \033[31m● \033[32m● \033[33m● \033[34m● \033[35m● \033[36m● \033[37m●\033[0m"
+else
+    G=''; W=''; Y=''; B=''; R=''
+    palette="● ● ● ● ● ● ● ●"
+fi
+
+# -------------------------------------------------------------
+# Fast System Info Collection (Pure Shell / Direct /proc /sys)
+# -------------------------------------------------------------
+
+# 1. User & Hostname
+user="${USER:-$(id -un 2>/dev/null || whoami 2>/dev/null)}"
+if [ -z "$HOSTNAME" ]; then
+    if [ -r /proc/sys/kernel/hostname ]; then
+        read -r HOSTNAME < /proc/sys/kernel/hostname
+    else
+        HOSTNAME=$(uname -n 2>/dev/null || echo "lfs")
+    fi
+fi
+host="$HOSTNAME"
+
+# 2. Operating System
+os=""
+if [ -r /etc/os-release ]; then
+    while IFS="=" read -r k v; do
+        case "$k" in
+            PRETTY_NAME)
+                v=${v%\"}; v=${v#\"}
+                os="$v"
+                break
+                ;;
+            NAME)
+                if [ -z "$os" ]; then
+                    v=${v%\"}; v=${v#\"}
+                    os="$v"
+                fi
+                ;;
+        esac
+    done < /etc/os-release
+elif [ -r /etc/lfs-release ]; then
+    read -r os < /etc/lfs-release
+fi
+[ -z "$os" ] && os="Linux From Scratch"
+
+# 3. Machine / Host Model
+machine=""
+for f in /sys/devices/virtual/dmi/id/product_name /sys/class/dmi/id/product_name; do
+    if [ -r "$f" ]; then
+        read -r machine < "$f" 2>/dev/null
+        break
+    fi
+done
+case "$machine" in
+    ""|"System Product Name"|"To be filled by O.E.M."|"Default string")
+        machine=""
+        ;;
+esac
+
+# 4. Kernel
+kernel=""
+if [ -r /proc/sys/kernel/osrelease ]; then
+    read -r kernel < /proc/sys/kernel/osrelease
+else
+    kernel=$(uname -r 2>/dev/null)
+fi
+
+# 5. Uptime (Integer calculation without external tools)
+uptime_str=""
+if [ -r /proc/uptime ]; then
+    read -r up_secs _ < /proc/uptime
+    up_secs=${up_secs%%.*}
+    days=$(( up_secs / 86400 ))
+    hours=$(( (up_secs % 86400) / 3600 ))
+    mins=$(( (up_secs % 3600) / 60 ))
+    if [ "$days" -gt 0 ]; then
+        uptime_str="${days}d ${hours}h ${mins}m"
+    elif [ "$hours" -gt 0 ]; then
+        uptime_str="${hours}h ${mins}m"
+    else
+        uptime_str="${mins}m"
+    fi
+else
+    uptime_str="unknown"
+fi
+
+# 6. Packages (Tailored for LFS, KISS, Porg, Paco, etc.)
+pkgs=""
+# KISS Package Manager (common on minimal LFS)
+if [ -d /var/db/kiss/installed ]; then
+    set -- /var/db/kiss/installed/*
+    if [ -d "$1" ]; then
+        pkgs="$# (kiss)"
+    fi
+fi
+# Porg (LFS package organizer)
+if [ -z "$pkgs" ] && [ -d /var/log/porg ]; then
+    set -- /var/log/porg/*
+    [ -f "$1" ] && pkgs="$# (porg)"
+fi
+# Paco (older LFS package manager)
+if [ -z "$pkgs" ] && [ -d /var/log/paco ]; then
+    set -- /var/log/paco/*
+    [ -f "$1" ] && pkgs="$# (paco)"
+fi
+# Slackware / LFS package log
+if [ -z "$pkgs" ] && [ -d /var/log/packages ]; then
+    set -- /var/log/packages/*
+    [ -f "$1" ] && pkgs="$# (pkgtool)"
+fi
+# Pacman
+if [ -z "$pkgs" ] && [ -d /var/lib/pacman/local ]; then
+    set -- /var/lib/pacman/local/*
+    [ -d "$1" ] && pkgs="$# (pacman)"
+fi
+# Dpkg
+if [ -z "$pkgs" ] && [ -r /var/lib/dpkg/status ]; then
+    dpkg_count=$(grep -c "^Package:" /var/lib/dpkg/status 2>/dev/null)
+    [ -n "$dpkg_count" ] && [ "$dpkg_count" -gt 0 ] && pkgs="$dpkg_count (dpkg)"
+fi
+# Emerge / Portage
+if [ -z "$pkgs" ] && [ -d /var/db/pkg ]; then
+    set -- /var/db/pkg/*/*
+    [ -d "$1" ] && pkgs="$# (emerge)"
+fi
+# XBPS
+if [ -z "$pkgs" ] && [ -d /var/db/xbps ]; then
+    set -- /var/db/xbps/.*.plist
+    [ -f "$1" ] && pkgs="$# (xbps)"
+fi
+# APK
+if [ -z "$pkgs" ] && [ -r /lib/apk/db/installed ]; then
+    apk_count=$(grep -c "^P:" /lib/apk/db/installed 2>/dev/null)
+    [ -n "$apk_count" ] && [ "$apk_count" -gt 0 ] && pkgs="$apk_count (apk)"
+fi
+# Fallback to pkg-config (.pc files) or Source (LFS)
+if [ -z "$pkgs" ]; then
+    pc_count=0
+    for pcdir in /usr/lib/pkgconfig /usr/share/pkgconfig /usr/local/lib/pkgconfig; do
+        if [ -d "$pcdir" ]; then
+            set -- "$pcdir"/*.pc
+            if [ -f "$1" ]; then
+                pc_count=$(( pc_count + $# ))
+            fi
+        fi
+    done
+    if [ "$pc_count" -gt 0 ]; then
+        pkgs="$pc_count (pkg-config)"
+    else
+        pkgs="Source (LFS)"
+    fi
+fi
+
+# 7. Shell
+shell=""
+if [ -n "$SHELL" ]; then
+    shell="${SHELL##*/}"
+else
+    shell="dash"
+fi
+
+# 8. Window Manager (WM)
+wm=""
+if [ -n "$XDG_CURRENT_DESKTOP" ]; then
+    wm="$XDG_CURRENT_DESKTOP"
+elif [ -n "$DESKTOP_SESSION" ]; then
+    wm="$DESKTOP_SESSION"
+elif [ -n "$WINDOWMANAGER" ]; then
+    wm="${WINDOWMANAGER##*/}"
+fi
+
+if [ -z "$wm" ]; then
+    # Scan running processes for known WMs
+    for comm_path in /proc/[0-9]*/comm; do
+        [ -r "$comm_path" ] || continue
+        read -r comm_name < "$comm_path" 2>/dev/null || continue
+        case "$comm_name" in
+            i3|bspwm|dwm|sway|openbox|xfwm4|kwin*|mutter|awesome|fluxbox|\
+            icewm|herbstluftwm|qtile|xmonad|spectrwm|fvwm|twm|hyprland|\
+            wayfire|river|dwl|labwc|sowm|berry|2bwm|cwm)
+                wm="$comm_name"
+                break
+                ;;
+        esac
+    done
+fi
+[ -z "$wm" ] && wm="none (TTY)"
+
+# 9. Terminal
+term=""
+# Try detecting terminal emulator from parent process tree
+curr_pid=$$
+while [ "$curr_pid" -gt 1 ] 2>/dev/null; do
+    if [ -r "/proc/$curr_pid/stat" ]; then
+        read -r stat_line < "/proc/$curr_pid/stat"
+        p_comm=${stat_line#*(}
+        p_comm=${p_comm%)*}
+        p_rest=${stat_line#*)}
+        set -- $p_rest
+        p_ppid=$2
+        case "$p_comm" in
+            alacritty|kitty|foot|st|urxvt|rxvt|xterm|gnome-terminal*|xfce4-terminal*|\
+            terminator|konsole|wezterm|tilix|termite|tmux*|screen*)
+                term="$p_comm"
+                break
+                ;;
+        esac
+        curr_pid=$p_ppid
+    else
+        break
+    fi
+done
+
+if [ -z "$term" ]; then
+    if [ -n "$TERM_PROGRAM" ]; then
+        term="$TERM_PROGRAM"
+    elif [ -n "$SSH_CONNECTION" ] || [ -n "$SSH_CLIENT" ]; then
+        term="ssh"
+    else
+        term="${TERM:-unknown}"
+    fi
+fi
+
+# 10. CPU
+raw_cpu=""
+cores=0
+if [ -r /proc/cpuinfo ]; then
+    while IFS=":" read -r k v; do
+        case "$k" in
+            "model name"*)
+                if [ -z "$raw_cpu" ]; then
+                    raw_cpu="$v"
+                    while [ "${raw_cpu# }" != "$raw_cpu" ]; do raw_cpu="${raw_cpu# }"; done
+                fi
+                ;;
+            "processor"*)
+                cores=$(( cores + 1 ))
+                ;;
+        esac
+    done < /proc/cpuinfo
+fi
+
+cpu=""
+if [ -n "$raw_cpu" ]; then
+    old_IFS=$IFS
+    IFS=" "
+    set -- $raw_cpu
+    for w in "$@"; do
+        case "$w" in
+            "CPU"|"Processor"|"(R)"|"(TM)") continue ;;
+            *"Intel(R)"*) w="Intel" ;;
+            *"Core(TM)"*) w="Core" ;;
+        esac
+        cpu="${cpu:+$cpu }$w"
+    done
+    IFS=$old_IFS
+    [ "$cores" -gt 0 ] && cpu="$cpu ($cores)"
+else
+    cpu="Unknown CPU"
+fi
+
+# 11. Memory
+mem=""
+if [ -r /proc/meminfo ]; then
+    total_kb=0
+    avail_kb=0
+    free_kb=0
+    while read -r k v _; do
+        case "$k" in
+            MemTotal:*) total_kb=$v ;;
+            MemAvailable:*) avail_kb=$v ;;
+            MemFree:*) free_kb=$v ;;
+        esac
+    done < /proc/meminfo
+
+    if [ "$total_kb" -gt 0 ]; then
+        [ "$avail_kb" -eq 0 ] && avail_kb=$free_kb
+        used_kb=$(( total_kb - avail_kb ))
+        used_mb=$(( used_kb / 1024 ))
+        total_mb=$(( total_kb / 1024 ))
+        pct=$(( (used_mb * 100) / total_mb ))
+        mem="${used_mb}MiB / ${total_mb}MiB (${pct}%)"
+    fi
+fi
+[ -z "$mem" ] && mem="unknown"
+
+
+# -------------------------------------------------------------
+# Tux ASCII Art (Exact pixel-mapped reconstruction)
+# -------------------------------------------------------------
+# 12 lines, 21 columns wide
+tux0="        ${G}#####${R}        "
+tux1="       ${G}#######${R}       "
+tux2="       ${G}##${W}0${G}#${W}0${G}##${R}       "
+tux3="       ${G}#${Y}#####${G}#${R}       "
+tux4="     ${G}##${W}##${Y}###${W}##${G}##${R}     "
+tux5="    ${G}#${W}##########${G}##${R}    "
+tux6="   ${G}#${W}############${G}##${R}   "
+tux7="   ${G}#${W}############${G}###${R}  "
+tux8="  ${Y}##${G}#${W}###########${G}##${Y}#${R}  "
+tux9="${Y}######${G}#${W}#######${G}#${Y}######${R}"
+tux10="${Y}#######${G}#${W}#####${G}#${Y}#######${R}"
+tux11="  ${Y}#####${G}#######${Y}#####${R}  "
+tux_blank="                     "
+
+# -------------------------------------------------------------
+# Build Information Lines
+# -------------------------------------------------------------
+sep_len=$(( ${#user} + ${#host} + 1 ))
+sep=""
+while [ "$sep_len" -gt 0 ]; do
+    sep="${sep}-"
+    sep_len=$(( sep_len - 1 ))
+done
+
+info0="${B}${Y}${user}${R}@${B}${Y}${host}${R}"
+info1="${G}${sep}${R}"
+info2="${B}${Y}os       ${R}${os}"
+if [ -n "$machine" ]; then
+    info3="${B}${Y}host     ${R}${machine}"
+    info4="${B}${Y}kernel   ${R}${kernel}"
+    info5="${B}${Y}uptime   ${R}${uptime_str}"
+    info6="${B}${Y}pkgs     ${R}${pkgs}"
+    info7="${B}${Y}shell    ${R}${shell}"
+    info8="${B}${Y}wm       ${R}${wm}"
+    info9="${B}${Y}terminal ${R}${term}"
+    info10="${B}${Y}cpu      ${R}${cpu}"
+    info11="${B}${Y}memory   ${R}${mem}"
+    info12="${palette}"
+else
+    info3="${B}${Y}kernel   ${R}${kernel}"
+    info4="${B}${Y}uptime   ${R}${uptime_str}"
+    info5="${B}${Y}pkgs     ${R}${pkgs}"
+    info6="${B}${Y}shell    ${R}${shell}"
+    info7="${B}${Y}wm       ${R}${wm}"
+    info8="${B}${Y}terminal ${R}${term}"
+    info9="${B}${Y}cpu      ${R}${cpu}"
+    info10="${B}${Y}memory   ${R}${mem}"
+    info11="${palette}"
+    info12=""
+fi
+
+# -------------------------------------------------------------
+# Output Rendering
+# -------------------------------------------------------------
+
+if [ "$show_art" -eq 1 ] && [ "$show_info" -eq 1 ]; then
+    printf "%b   %b\n" "$tux0"  "$info0"
+    printf "%b   %b\n" "$tux1"  "$info1"
+    printf "%b   %b\n" "$tux2"  "$info2"
+    printf "%b   %b\n" "$tux3"  "$info3"
+    printf "%b   %b\n" "$tux4"  "$info4"
+    printf "%b   %b\n" "$tux5"  "$info5"
+    printf "%b   %b\n" "$tux6"  "$info6"
+    printf "%b   %b\n" "$tux7"  "$info7"
+    printf "%b   %b\n" "$tux8"  "$info8"
+    printf "%b   %b\n" "$tux9"  "$info9"
+    printf "%b   %b\n" "$tux10" "$info10"
+    printf "%b   %b\n" "$tux11" "$info11"
+    if [ -n "$info12" ]; then
+        printf "%b   %b\n" "$tux_blank" "$info12"
+    fi
+elif [ "$show_art" -eq 1 ]; then
+    printf "%b\n" "$tux0"
+    printf "%b\n" "$tux1"
+    printf "%b\n" "$tux2"
+    printf "%b\n" "$tux3"
+    printf "%b\n" "$tux4"
+    printf "%b\n" "$tux5"
+    printf "%b\n" "$tux6"
+    printf "%b\n" "$tux7"
+    printf "%b\n" "$tux8"
+    printf "%b\n" "$tux9"
+    printf "%b\n" "$tux10"
+    printf "%b\n" "$tux11"
+elif [ "$show_info" -eq 1 ]; then
+    printf "%b\n" "$info0"
+    printf "%b\n" "$info1"
+    printf "%b\n" "$info2"
+    printf "%b\n" "$info3"
+    printf "%b\n" "$info4"
+    printf "%b\n" "$info5"
+    printf "%b\n" "$info6"
+    printf "%b\n" "$info7"
+    printf "%b\n" "$info8"
+    printf "%b\n" "$info9"
+    printf "%b\n" "$info10"
+    printf "%b\n" "$info11"
+    [ -n "$info12" ] && printf "%b\n" "$info12"
+fi

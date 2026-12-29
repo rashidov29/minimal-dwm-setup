@@ -1,0 +1,6 @@
+#!/bin/sh
+export JSC_useJIT=0
+export JSC_useDFGJIT=0
+export JSC_useRegExpJIT=0
+export WEBKIT_DISABLE_COMPOSITING_MODE=1
+exec /usr/bin/luakit "$@"
